@@ -5,25 +5,31 @@ import Auth from "../models/auth.model.js";
 export const registerUser = asyncHandler(async (req, res) => {
     const { name, email, password, contactNumber } = req.body;
 
-    // Validation
-    if (!name?.trim() || !email?.trim() || !password?.trim() || !contactNumber?.trim()) {
-        return res.status(400).json({ message: "All fields are required", success: false });
+    try {
+        // Validation
+        if (!name?.trim() || !email?.trim() || !password?.trim() || !contactNumber?.trim()) {
+            return res.status(400).json({ message: "All fields are required", success: false });
+        }
+
+        // Duplicate check
+        const userExists = await Auth.findOne({ email });
+        if (userExists) {
+            return res.status(400).json({ message: "A user with this email already exists", success: false });
+        }
+
+        // User create karo (password Model ke pre-save hook mein auto-hash ho jaayega)
+        const user = await Auth.create({ name, email, password, contactNumber });
+
+        return res.status(201).json({
+            message: "User successfully registered",
+            success: true,
+            user: { _id: user._id, name: user.name, email: user.email }, // password kabhi return mat karo
+        });
     }
-
-    // Duplicate check
-    const userExists = await Auth.findOne({ email });
-    if (userExists) {
-        return res.status(400).json({ message: "A user with this email already exists", success: false });
+    catch (error) {
+        console.error("Error in registerUser:", error);
+        return res.status(500).json({ message: "Server error: " + error.message, success: false });
     }
-
-    // User create karo (password Model ke pre-save hook mein auto-hash ho jaayega)
-    const user = await Auth.create({ name, email, password, contactNumber });
-
-    return res.status(201).json({
-        message: "User successfully registered",
-        success: true,
-        user: { _id: user._id, name: user.name, email: user.email }, // password kabhi return mat karo
-    });
 });
 
 // 🔑 Login — Token return karega

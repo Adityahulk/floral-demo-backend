@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
-
+import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken"; 
 const authSchema = new mongoose.Schema({
     name: {
         type: String,
@@ -26,10 +27,9 @@ const authSchema = new mongoose.Schema({
 
 
 // 🔒 Save karne se pehle password automatically hash ho jaata hai
-authSchema.pre("save", async function (next) {
-    if (!this.isModified("password")) return next(); // sirf tab hash karo jab password badla ho
+authSchema.pre("save", async function () {
+    if (!this.isModified("password")) return;
     this.password = await bcrypt.hash(this.password, 10);
-    next();
 });
 
 // ✅ Login ke time password check karne ke liye

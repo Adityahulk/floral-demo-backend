@@ -61,6 +61,7 @@ export const updateTodo = asyncHandler(async (req, res) => {
 
 
 });
+
 export const updateTodoStatus = asyncHandler(async (req, res) => {
     const { id, isCompleted } = req.body;
     const todo = await Todo.findById(id);
