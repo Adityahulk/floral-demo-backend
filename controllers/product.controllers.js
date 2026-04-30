@@ -1,74 +1,175 @@
 import Product from "../models/product.model.js";
 import { asyncHandler } from "../middlewares/asyncHandler.js";
-
+  import Category from "../models/category.model.js";
 export const createProduct = asyncHandler(async (req, res) => {
-    try {
-        const { title, description, price, quantity, image, category } = req.body;
-        if (!title || !title.trim() || !description || !description.trim()
-             || !price || quantity === undefined || !image || !category) {
-            return res.status(400).json({ message: "Title, description, price, quantity, image and category are required", success: false });
-        }
-        const product = new Product({ title, description, price, quantity, image, category });
-        await product.save();
-        res.status(201).json({ message: "Product created successfully", success: true, product });
-    } catch (error) {
-        console.error("Error creating product:", error);
-        res.status(500).json({ message: "Error creating product", success: false, error: error.message });
-    }
+  const {
+    name,
+    price,
+    originalPrice,
+    badge,
+    images,
+    tags,
+    category,
+    care_instructions,
+    what_included,
+    description,
+    sizes,
+    colors,
+    delivery_time,
+  } = req.body;
+
+try{
+      // 🔍 Basic validation
+  if (!name || !price || !description || !images || !category) {
+    return res.status(400).json({
+      success: false,
+      message: "name, price, description, images, category are required",
+    });
+  }
+
+  // 🔍 Check if category exists (VERY IMPORTANT)
+//   const categoryExists = await Category.findById(category);
+//   if (!categoryExists) {
+//     return res.status(400).json({
+//       success: false,
+//       message: "Invalid category ID",
+//     });
+//   }
+
+  // 🟢 Create product
+  const product = await Product.create({
+    name,
+    price,
+    originalPrice,
+    badge,
+    images,
+    tags,
+    category,
+    care_instructions,
+    what_included,
+    description,
+    sizes,
+    colors,
+    delivery_time,
+  });
+
+  // 🔥 Populate category before sending response
+//   await product.populate("category");
+
+  res.status(201).json({
+    success: true,
+    message: "Product created successfully",
+    data: product,
+  });
+} catch(error){
+  res.status(400).json({
+    success: false,
+    message: error.message,
+  });
+}
 });
 
 export const getProducts = asyncHandler(async (req, res) => {
     try {
-        const products = await Product.find();
-        res.status(200).json({ message: "Products retrieved successfully", success: true, products });
-    } catch (error) {
-        console.error("Error retrieving products:", error);
-        res.status(500).json({ message: "Error retrieving products", success: false, error: error.message });
-    }
-});
+  const products = await Product.find()
+    .populate("category")
+    .sort({ createdAt: -1 });
 
-export const getProductById = asyncHandler(async (req, res) => {
+  res.status(200).json({
+    success: true,
+    count: products.length,
+    data: products,
+  });
+} catch (error) {  res.status(400).json({
+    success: false,
+    message: error.message,
+  });}
+});
+export const getProductsByCategory = asyncHandler(async (req, res) => {
     try {
-        const { id } = req.params;
-        const product = await Product.findById(id);
-        if (!product) {
-            return res.status(404).json({ message: "Product not found", success: false });
-        }
-        res.status(200).json({ message: "Product retrieved successfully", success: true, product });
-    } catch (error) {
-        console.error("Error retrieving product:", error);
-        res.status(500).json({ message: "Error retrieving product", success: false, error: error.message });
-    }
+  const categoryId = req.params.categoryId;
+    const products = await Product.find({ category: categoryId })
+    // .populate("category")
+    .sort({ createdAt: -1 });
+    res.status(200).json({
+    success: true,
+    count: products.length,
+    data: products,
+  });
+    } catch (error) {  res.status(400).json({
+    success: false,
+    message: error.message,
+  });}  
+});
+export const getProductById = asyncHandler(async (req, res) => {
+    try{
+  const product = await Product.findById(req.params.id);
+
+  if (!product) {
+    return res.status(404).json({
+      success: false,
+      message: "Product not found",
+    });
+  }
+
+  res.status(200).json({
+    success: true,
+    data: product,
+  });
+} catch(error){  res.status(400).json({
+    success: false,
+    message: error.message,
+  });}
 });
 
 export const updateProduct = asyncHandler(async (req, res) => {
     try {
-        const { id } = req.params;
-        const { title, description, price, quantity, image, category } = req.body;
-        const product = await Product.findById(id);
-        if (!product) {
-            return res.status(404).json({ message: "Product not found", success: false });
-        }
-        product.title = title || product.title;
-        product.description = description || product.description;
-        product.price = price || product.price;
-        product.quantity = quantity !== undefined ? quantity : product.quantity;
-        product.image = image || product.image;
-        product.category = category || product.category;
-        await product.save();
-        res.status(200).json({ message: "Product updated successfully", success: true, product });
-    } catch (error) {
-        console.error("Error updating product:", error);
-        res.status(500).json({ message: "Error updating product", success: false, error: error.message });
+  const updates = req.body;
+
+  const product = await Product.findByIdAndUpdate(
+    req.params.id,
+    updates,
+    {
+      new: true,
+      runValidators: true,
     }
+  );
+
+  if (!product) {
+    return res.status(404).json({
+      success: false,
+      message: "Product not found",
+    });
+  }
+
+  res.status(200).json({
+    success: true,
+    message: "Product updated successfully",
+    data: product,
+  });}
+    catch (error) {  res.status(400).json({
+    success: false,
+    message: error.message,
+  });}
 });
 
 export const deleteProduct = asyncHandler(async (req, res) => {
-    const product = await Product.findByIdAndDelete(req.params.id);
+    try {
+  const product = await Product.findByIdAndDelete(req.params.id);
 
-    if (!product) {
-        return res.status(404).json({ message: "Product not found", success: false });
-    }
+  if (!product) {
+    return res.status(404).json({
+      success: false,
+      message: "Product not found",
+    });
+  }
 
-    res.status(200).json({ message: "Product deleted successfully", success: true });
+  res.status(200).json({
+    success: true,
+    message: "Product deleted successfully",
+  });
+} catch (error) {  res.status(400).json({
+    success: false,
+    message: error.message,
+  });}
 });
