@@ -3,6 +3,7 @@ import cors from 'cors';
 import authRoutes from './routes/auth.routes.js';
 import productRoutes from './routes/product.routes.js';
 import categoryRoutes from './routes/catrgory.routes.js';
+import uploadRoutes from './routes/upload.routes.js';
 import dotenv from 'dotenv';
 import connectDB from './config/db.js';
 import { errorHandler } from './middlewares/error.middleware.js';
@@ -18,6 +19,7 @@ app.use(express.json());
 app.use('/api', authRoutes);
 app.use("/api",productRoutes);
 app.use("/api",categoryRoutes);
+app.use("/api", uploadRoutes);
 app.use(errorHandler);
 
 app.listen(PORT, () => {
