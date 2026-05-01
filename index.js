@@ -4,6 +4,7 @@ import authRoutes from './routes/auth.routes.js';
 import productRoutes from './routes/product.routes.js';
 import categoryRoutes from './routes/catrgory.routes.js';
 import uploadRoutes from './routes/upload.routes.js';
+import orderRoutes from './routes/order.routes.js';
 import dotenv from 'dotenv';
 import connectDB from './config/db.js';
 import { errorHandler } from './middlewares/error.middleware.js';
@@ -16,10 +17,11 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-app.use('/api', authRoutes);
-app.use("/api",productRoutes);
-app.use("/api",categoryRoutes);
+app.use('/api/auth', authRoutes);
+app.use("/api", productRoutes);
+app.use("/api", categoryRoutes);
 app.use("/api", uploadRoutes);
+app.use("/api", orderRoutes);
 app.use(errorHandler);
 
 app.listen(PORT, () => {

@@ -1,26 +1,5 @@
 import mongoose from "mongoose";
-// { id:1, 
-//  cat:"bouquets",     
-//     name:"Rose Bliss Bouquet",         
-//     price:1299, 
-//     original:1599,
-//     rating:4.8, 
-//     reviews:124, 
-//     badge:"Sale",   
-//     img:"https://images.unsplash.com/photo-1561181286-d3fee7d55364?w=500&q=80", 
-//     images:["https://images.unsplash.com/photo-1561181286-d3fee7d55364?w=500&q=80"],
-//     tags:["Romance","Birthday"], 
-//     isNew:false, 
-//     isBest:true,
-//     category:from category.model.js,
-//     care_instructions:[],
-//     what_included:[],
-//     rating:{
-//         average:4.8,
-//         total:124
-//     },
-//     active:true,
-//    },
+
 
 const productSchema = new mongoose.Schema(
   {

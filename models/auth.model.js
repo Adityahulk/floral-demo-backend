@@ -23,6 +23,11 @@ const authSchema = new mongoose.Schema({
         required: [true, "Contact Number is required"],
         trim:true,
     },
+    role: {
+        type: String,
+        enum: ["user", "admin"],
+        default: "user",
+    },
 },{timestamps:true});
 
 

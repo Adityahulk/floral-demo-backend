@@ -1,3 +1,5 @@
+import jwt from "jsonwebtoken";
+import Auth from "../models/auth.model.js";
 import { asyncHandler } from "./asyncHandler.js";
 
 export const protect = asyncHandler(async (req, res, next) => {
@@ -19,6 +21,13 @@ export const protect = asyncHandler(async (req, res, next) => {
         return res.status(401).json({ message: "Unauthorized: User does not exist", success: false });
     }
 
-    req.user = user; // ✅ User ko request object mein attach kar do
-    next();          // Agle middleware ya controller mein jaao
+    req.user = user;
+    next();
 });
+
+export const isAdmin = (req, res, next) => {
+    if (req.user?.role !== "admin") {
+        return res.status(403).json({ message: "Forbidden: Admin access required", success: false });
+    }
+    next();
+};

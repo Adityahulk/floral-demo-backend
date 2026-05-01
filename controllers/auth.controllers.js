@@ -59,6 +59,7 @@ export const loginUser = asyncHandler(async (req, res) => {
     return res.status(200).json({
         message: "Login successful",
         success: true,
+        role: user.role, // 🛠️ Frontend ko user role bhi pata hona chahiye (admin/user)
         token, // 🎟️ Frontend ko ye token save karna hai (localStorage ya cookie mein)
         user: { _id: user._id, name: user.name, email: user.email },
     });
