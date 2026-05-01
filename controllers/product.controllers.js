@@ -16,6 +16,8 @@ export const createProduct = asyncHandler(async (req, res) => {
     sizes,
     colors,
     delivery_time,
+    rating,
+    reviews
   } = req.body;
 
 try{
@@ -51,6 +53,8 @@ try{
     sizes,
     colors,
     delivery_time,
+    rating,
+    reviews,
   });
 
   // 🔥 Populate category before sending response
