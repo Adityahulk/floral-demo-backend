@@ -28,6 +28,10 @@ const authSchema = new mongoose.Schema({
         enum: ["user", "admin"],
         default: "user",
     },
+    active: {
+        type: Boolean,
+        default: true,
+    },
 },{timestamps:true});
 
 
