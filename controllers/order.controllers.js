@@ -165,11 +165,26 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
         return res.status(404).json({ message: "Order not found", success: false });
     }
 
-    // If admin is cancelling, restore stock
-    if (status === "cancelled" && order.status !== "cancelled") {
-        const session = await mongoose.startSession();
-        session.startTransaction();
-        try {
+    const session = await mongoose.startSession();
+    session.startTransaction();
+    try {
+        // cancelled → active: stock deduct karo wapas
+        if (order.status === "cancelled" && status !== "cancelled") {
+            for (const item of order.items) {
+                const product = await Product.findById(item.product).session(session);
+                if (!product || product.quantity < item.quantity) {
+                    await session.abortTransaction();
+                    return res.status(400).json({
+                        message: `Insufficient stock to re-activate order for "${item.name}"`,
+                        success: false,
+                    });
+                }
+                product.quantity -= item.quantity;
+                await product.save({ session });
+            }
+        }
+        // active → cancelled: stock restore karo
+        else if (status === "cancelled" && order.status !== "cancelled") {
             for (const item of order.items) {
                 await Product.findByIdAndUpdate(
                     item.product,
@@ -177,18 +192,17 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
                     { session }
                 );
             }
-            order.status = "cancelled";
-            await order.save({ session });
-            await session.commitTransaction();
-        } catch (error) {
-            await session.abortTransaction();
-            throw error;
-        } finally {
-            session.endSession();
         }
-    } else {
+        // baki status changes (confirmed→processing→shipped etc): stock touch nahi karo
+
         order.status = status;
-        await order.save();
+        await order.save({ session });
+        await session.commitTransaction();
+    } catch (error) {
+        await session.abortTransaction();
+        throw error;
+    } finally {
+        session.endSession();
     }
 
     return res.status(200).json({ message: "Order status updated", success: true, order });
