@@ -1,5 +1,24 @@
 import { asyncHandler } from "../middlewares/asyncHandler.js";
 import Auth from "../models/auth.model.js";
+import Order from "../models/order.model.js";
+import cloudinary from "../config/cloudinary.js";
+
+const uploadToCloudinary = (buffer) =>
+    new Promise((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream(
+            { folder: "floral-studio/profiles" },
+            (error, result) => (error ? reject(error) : resolve(result))
+        );
+        stream.end(buffer);
+    });
+
+const getOrderStats = async (userId) => {
+    const [stats] = await Order.aggregate([
+        { $match: { user: userId, status: { $ne: "cancelled" } } },
+        { $group: { _id: null, totalOrders: { $sum: 1 }, totalSpent: { $sum: "$totalAmount" } } },
+    ]);
+    return { totalOrders: stats?.totalOrders || 0, totalSpent: stats?.totalSpent || 0 };
+};
 
 // 📝 Register — Naya user banana
 export const registerUser = asyncHandler(async (req, res) => {
@@ -70,13 +89,15 @@ export const loginUser = asyncHandler(async (req, res) => {
     });
 });
 
-// 👤 getMe — Logged-in user ki info
+// 👤 getMe — Logged-in user ki info + order stats
 export const getMe = asyncHandler(async (req, res) => {
-    return res.status(200).json({ success: true, user: req.user });
+    const stats = await getOrderStats(req.user._id);
+    return res.status(200).json({ success: true, user: req.user, ...stats });
 });
 
 // ──────────────────────────────────────────────────────────────────────────────
-// USER: Update own profile (name, contactNumber, password)
+// USER: Update own profile (name, contactNumber, password, profileImage)
+// Content-Type: multipart/form-data (image field optional)
 // ──────────────────────────────────────────────────────────────────────────────
 export const updateProfile = asyncHandler(async (req, res) => {
     const { name, contactNumber, password } = req.body;
@@ -85,38 +106,76 @@ export const updateProfile = asyncHandler(async (req, res) => {
 
     if (name?.trim())          user.name          = name.trim();
     if (contactNumber?.trim()) user.contactNumber = contactNumber.trim();
+
     if (password?.trim()) {
         if (password.length < 6) {
             return res.status(400).json({ message: "Password must be at least 6 characters", success: false });
         }
-        user.password = password; // pre-save hook se auto-hash hoga
+        user.password = password;
+    }
+
+    if (req.file) {
+        const result = await uploadToCloudinary(req.file.buffer);
+        user.profileImage = result.secure_url;
     }
 
     await user.save();
 
+    const stats = await getOrderStats(user._id);
+
     return res.status(200).json({
         success: true,
         message: "Profile updated successfully",
-        user: { _id: user._id, name: user.name, email: user.email, contactNumber: user.contactNumber },
+        user: {
+            _id: user._id,
+            name: user.name,
+            email: user.email,
+            contactNumber: user.contactNumber,
+            profileImage: user.profileImage,
+            role: user.role,
+            active: user.active,
+        },
+        ...stats,
     });
 });
 
 // ──────────────────────────────────────────────────────────────────────────────
-// ADMIN: Get all users (with pagination + filter by active status)
+// ADMIN: Get all users with order stats (pagination + active filter)
 // ──────────────────────────────────────────────────────────────────────────────
 export const getAllUsers = asyncHandler(async (req, res) => {
     const { active, page = 1, limit = 20 } = req.query;
 
-    const filter = {};
-    if (active !== undefined) filter.active = active === "true";
+    const matchStage = {};
+    if (active !== undefined) matchStage.active = active === "true";
 
-    const users = await Auth.find(filter)
-        .select("-password")
-        .sort({ createdAt: -1 })
-        .skip((page - 1) * limit)
-        .limit(Number(limit));
+    const skip = (Number(page) - 1) * Number(limit);
 
-    const total = await Auth.countDocuments(filter);
+    const users = await Auth.aggregate([
+        { $match: matchStage },
+        { $sort: { createdAt: -1 } },
+        { $skip: skip },
+        { $limit: Number(limit) },
+        {
+            $lookup: {
+                from: "orders",
+                let: { userId: "$_id" },
+                pipeline: [
+                    { $match: { $expr: { $and: [{ $eq: ["$user", "$$userId"] }, { $ne: ["$status", "cancelled"] }] } } },
+                    { $group: { _id: null, totalOrders: { $sum: 1 }, totalSpent: { $sum: "$totalAmount" } } },
+                ],
+                as: "orderStats",
+            },
+        },
+        {
+            $addFields: {
+                totalOrders: { $ifNull: [{ $arrayElemAt: ["$orderStats.totalOrders", 0] }, 0] },
+                totalSpent:  { $ifNull: [{ $arrayElemAt: ["$orderStats.totalSpent",  0] }, 0] },
+            },
+        },
+        { $project: { password: 0, orderStats: 0 } },
+    ]);
+
+    const total = await Auth.countDocuments(matchStage);
 
     return res.status(200).json({ success: true, total, page: Number(page), users });
 });
