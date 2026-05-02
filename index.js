@@ -5,6 +5,9 @@ import productRoutes from './routes/product.routes.js';
 import categoryRoutes from './routes/catrgory.routes.js';
 import uploadRoutes from './routes/upload.routes.js';
 import orderRoutes from './routes/order.routes.js';
+import analyticsRoutes from './routes/analytics.routes.js';
+import reviewRoutes from './routes/review.routes.js';
+import bannerRoutes from './routes/banner.routes.js';
 import dotenv from 'dotenv';
 import connectDB from './config/db.js';
 import { errorHandler } from './middlewares/error.middleware.js';
@@ -22,6 +25,9 @@ app.use("/api", productRoutes);
 app.use("/api", categoryRoutes);
 app.use("/api", uploadRoutes);
 app.use("/api", orderRoutes);
+app.use("/api", analyticsRoutes);
+app.use("/api", reviewRoutes);
+app.use("/api", bannerRoutes);
 app.use(errorHandler);
 
 app.listen(PORT, () => {
