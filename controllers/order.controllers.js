@@ -170,6 +170,10 @@ export const placeOrder = asyncHandler(async (req, res) => {
         const orderItems = [];
 
         for (const item of items) {
+            if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+                await session.abortTransaction();
+                return res.status(400).json({ message: "Item quantity must be a positive integer", success: false });
+            }
             const product = await Product.findById(item.product).session(session);
 
             if (!product || !product.active) {
