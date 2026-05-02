@@ -8,7 +8,8 @@ export const getRecommendations = asyncHandler(async (req, res) => {
   if (!config || config.products.length === 0) {
     return res.status(200).json({ success: true, data: [] });
   }
-  res.status(200).json({ success: true, data: config.products });
+  const activeProducts = config.products.filter(p => p.active !== false);
+  res.status(200).json({ success: true, data: activeProducts });
 });
 
 export const updateRecommendations = asyncHandler(async (req, res) => {

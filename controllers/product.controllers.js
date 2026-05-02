@@ -124,7 +124,7 @@ export const getProducts = asyncHandler(async (req, res) => {
 export const getProductsByCategory = asyncHandler(async (req, res) => {
     try {
   const categoryId = req.params.categoryId;
-    const products = await Product.find({ category: categoryId })
+    const products = await Product.find({ category: categoryId, active: { $ne: false } })
     // .populate("category")
     .sort({ createdAt: -1 });
     res.status(200).json({
@@ -141,7 +141,7 @@ export const getProductById = asyncHandler(async (req, res) => {
     try{
   const product = await Product.findById(req.params.id);
 
-  if (!product) {
+  if (!product || product.active === false) {
     return res.status(404).json({
       success: false,
       message: "Product not found",
