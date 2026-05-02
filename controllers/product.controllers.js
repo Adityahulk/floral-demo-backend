@@ -76,7 +76,7 @@ try{
 
 export const getProducts = asyncHandler(async (req, res) => {
     try {
-        const products = await Product.find().populate("category").sort({ createdAt: -1 });
+        const products = await Product.find({ active: { $ne: false } }).populate("category").sort({ createdAt: -1 });
 
         // Trend: sold in last 7 days vs previous 7 days — single query for all products
         const now = new Date();
