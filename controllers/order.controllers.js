@@ -37,8 +37,9 @@ export const placeOrder = asyncHandler(async (req, res) => {
                 });
             }
 
-            // Deduct stock
-            product.quantity -= item.quantity;
+            // Deduct stock, increment sold count
+            product.quantity  -= item.quantity;
+            product.totalSold += item.quantity;
             await product.save({ session });
 
             totalAmount += product.price * item.quantity;
@@ -110,11 +111,11 @@ export const cancelMyOrder = asyncHandler(async (req, res) => {
     session.startTransaction();
 
     try {
-        // Restore stock
+        // Restore stock, decrement sold count
         for (const item of order.items) {
             await Product.findByIdAndUpdate(
                 item.product,
-                { $inc: { quantity: item.quantity } },
+                { $inc: { quantity: item.quantity, totalSold: -item.quantity } },
                 { session }
             );
         }
@@ -168,7 +169,7 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
     const session = await mongoose.startSession();
     session.startTransaction();
     try {
-        // cancelled → active: stock deduct karo wapas
+        // cancelled → active: stock deduct, totalSold increment
         if (order.status === "cancelled" && status !== "cancelled") {
             for (const item of order.items) {
                 const product = await Product.findById(item.product).session(session);
@@ -179,16 +180,17 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
                         success: false,
                     });
                 }
-                product.quantity -= item.quantity;
+                product.quantity  -= item.quantity;
+                product.totalSold += item.quantity;
                 await product.save({ session });
             }
         }
-        // active → cancelled: stock restore karo
+        // active → cancelled: stock restore, totalSold decrement
         else if (status === "cancelled" && order.status !== "cancelled") {
             for (const item of order.items) {
                 await Product.findByIdAndUpdate(
                     item.product,
-                    { $inc: { quantity: item.quantity } },
+                    { $inc: { quantity: item.quantity, totalSold: -item.quantity } },
                     { session }
                 );
             }

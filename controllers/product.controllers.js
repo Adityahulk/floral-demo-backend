@@ -1,6 +1,7 @@
 import Product from "../models/product.model.js";
+import Order from "../models/order.model.js";
 import { asyncHandler } from "../middlewares/asyncHandler.js";
-  import Category from "../models/category.model.js";
+import Category from "../models/category.model.js";
 export const createProduct = asyncHandler(async (req, res) => {
   const {
     name,
@@ -75,19 +76,50 @@ try{
 
 export const getProducts = asyncHandler(async (req, res) => {
     try {
-  const products = await Product.find()
-    .populate("category")
-    .sort({ createdAt: -1 });
+        const products = await Product.find().populate("category").sort({ createdAt: -1 });
 
-  res.status(200).json({
-    success: true,
-    count: products.length,
-    data: products,
-  });
-} catch (error) {  res.status(400).json({
-    success: false,
-    message: error.message,
-  });}
+        // Trend: sold in last 7 days vs previous 7 days — single query for all products
+        const now = new Date();
+        const sevenDaysAgo     = new Date(now.getTime() - 7  * 24 * 60 * 60 * 1000);
+        const fourteenDaysAgo  = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
+
+        const trendData = await Order.aggregate([
+            { $match: { createdAt: { $gte: fourteenDaysAgo }, status: { $ne: "cancelled" } } },
+            { $unwind: "$items" },
+            {
+                $group: {
+                    _id: {
+                        product: "$items.product",
+                        period: { $cond: [{ $gte: ["$createdAt", sevenDaysAgo] }, "recent", "previous"] },
+                    },
+                    sold: { $sum: "$items.quantity" },
+                },
+            },
+        ]);
+
+        // Map: productId → { recent, previous }
+        const trendMap = {};
+        for (const entry of trendData) {
+            const id = entry._id.product.toString();
+            if (!trendMap[id]) trendMap[id] = { recent: 0, previous: 0 };
+            trendMap[id][entry._id.period] = entry.sold;
+        }
+
+        const data = products.map((p) => {
+            const obj      = p.toObject();
+            const stats    = trendMap[p._id.toString()] || { recent: 0, previous: 0 };
+            obj.revenue    = p.price * p.totalSold;
+            obj.recentSold = stats.recent;
+            obj.trend      = stats.recent > stats.previous ? "up"
+                           : stats.recent < stats.previous ? "down"
+                           : "stable";
+            return obj;
+        });
+
+        res.status(200).json({ success: true, count: data.length, data });
+    } catch (error) {
+        res.status(400).json({ success: false, message: error.message });
+    }
 });
 export const getProductsByCategory = asyncHandler(async (req, res) => {
     try {
