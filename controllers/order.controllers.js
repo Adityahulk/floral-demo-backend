@@ -20,7 +20,7 @@ export const initiatePayment = asyncHandler(async (req, res) => {
             return res.status(400).json({ message: "Item quantity must be a positive integer", success: false });
         }
         const product = await Product.findById(item.product);
-        if (!product || !product.active) {
+        if (!product || product.active === false) {
             return res.status(404).json({ message: `Product not found: ${item.product}`, success: false });
         }
         if (product.quantity < item.quantity) {
@@ -91,7 +91,7 @@ export const confirmPayment = asyncHandler(async (req, res) => {
                 return res.status(400).json({ message: "Item quantity must be a positive integer", success: false });
             }
             const product = await Product.findById(item.product).session(session);
-            if (!product || !product.active) {
+            if (!product || product.active === false) {
                 await session.abortTransaction();
                 return res.status(400).json({ message: `Product not found: ${item.product}`, success: false });
             }
@@ -176,7 +176,7 @@ export const placeOrder = asyncHandler(async (req, res) => {
             }
             const product = await Product.findById(item.product).session(session);
 
-            if (!product || !product.active) {
+            if (!product || product.active === false) {
                 await session.abortTransaction();
                 return res.status(404).json({ message: `Product not found: ${item.product}`, success: false });
             }
