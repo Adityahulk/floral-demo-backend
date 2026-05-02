@@ -1,12 +1,147 @@
+import crypto from "crypto";
 import mongoose from "mongoose";
 import { asyncHandler } from "../middlewares/asyncHandler.js";
 import Order from "../models/order.model.js";
 import Product from "../models/product.model.js";
+import razorpay from "../utils/razorpay.js";
 
-// ─── USER: Place a new order ──────────────────────────────────────────────────
+// ─── USER: Initiate Razorpay payment (Step 1) ─────────────────────────────────
+export const initiatePayment = asyncHandler(async (req, res) => {
+    const { items } = req.body;
+
+    if (!items?.length) {
+        return res.status(400).json({ message: "Order must have at least one item", success: false });
+    }
+
+    let totalAmount = 0;
+
+    for (const item of items) {
+        const product = await Product.findById(item.product);
+        if (!product || !product.active) {
+            return res.status(404).json({ message: `Product not found: ${item.product}`, success: false });
+        }
+        if (product.quantity < item.quantity) {
+            return res.status(400).json({
+                message: `Insufficient stock for "${product.name}". Available: ${product.quantity}`,
+                success: false,
+            });
+        }
+        totalAmount += product.price * item.quantity;
+    }
+
+    const razorpayOrder = await razorpay.orders.create({
+        amount:   Math.round(totalAmount * 100), // paise
+        currency: "INR",
+        receipt:  req.user._id.toString(),
+    });
+
+    return res.status(200).json({
+        success:         true,
+        razorpayOrderId: razorpayOrder.id,
+        amount:          totalAmount,
+        currency:        "INR",
+        keyId:           process.env.RAZORPAY_KEY_ID,
+    });
+});
+
+// ─── USER: Confirm Razorpay payment (Step 3 — after modal) ───────────────────
+export const confirmPayment = asyncHandler(async (req, res) => {
+    const { razorpayOrderId, razorpayPaymentId, razorpaySignature, items, shippingAddress } = req.body;
+
+    if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+        return res.status(400).json({ message: "Payment details missing", success: false });
+    }
+    if (!items?.length || !shippingAddress) {
+        return res.status(400).json({ message: "Order details missing", success: false });
+    }
+
+    // 1. Verify HMAC-SHA256 signature
+    const expected = crypto
+        .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+        .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+        .digest("hex");
+
+    if (expected !== razorpaySignature) {
+        return res.status(400).json({ message: "Invalid payment signature", success: false });
+    }
+
+    // 2. Idempotency: reject duplicate razorpayOrderId
+    const existing = await Order.findOne({ razorpayOrderId });
+    if (existing) {
+        return res.status(409).json({ message: "Order already placed for this payment", success: false });
+    }
+
+    // 3. Re-validate items and build order (prices always from DB)
+    const session = await mongoose.startSession();
+    session.startTransaction();
+
+    try {
+        let totalAmount = 0;
+        const orderItems = [];
+
+        for (const item of items) {
+            const product = await Product.findById(item.product).session(session);
+            if (!product || !product.active) {
+                await session.abortTransaction();
+                return res.status(400).json({ message: `Product not found: ${item.product}`, success: false });
+            }
+            if (product.quantity < item.quantity) {
+                await session.abortTransaction();
+                return res.status(400).json({
+                    message: `Insufficient stock for "${product.name}". Available: ${product.quantity}`,
+                    success: false,
+                });
+            }
+
+            product.quantity  -= item.quantity;
+            product.totalSold += item.quantity;
+            await product.save({ session });
+
+            totalAmount += product.price * item.quantity;
+
+            orderItems.push({
+                product:  product._id,
+                name:     product.name,
+                image:    product.images?.[0] || "",
+                price:    product.price,
+                quantity: item.quantity,
+                size:     item.size  || "",
+                color:    item.color || [],
+            });
+        }
+
+        const [order] = await Order.create(
+            [{
+                user:              req.user._id,
+                items:             orderItems,
+                shippingAddress,
+                totalAmount,
+                paymentStatus:     "paid",
+                paymentMethod:     "razorpay",
+                razorpayOrderId,
+                razorpayPaymentId,
+            }],
+            { session }
+        );
+
+        await session.commitTransaction();
+
+        return res.status(201).json({ success: true, orderId: order._id });
+    } catch (error) {
+        await session.abortTransaction();
+        throw error;
+    } finally {
+        session.endSession();
+    }
+});
+
+// ─── USER: Place a new order (COD) ───────────────────────────────────────────
 export const placeOrder = asyncHandler(async (req, res) => {
-    const { items, shippingAddress } = req.body;
+    const { items, shippingAddress, paymentMethod } = req.body;
 
+    if (paymentMethod !== "cod") {
+        return res.status(400).json({ message: "Use /orders/initiate for online payment", success: false });
+    }
     if (!items?.length) {
         return res.status(400).json({ message: "Order must have at least one item", success: false });
     }
@@ -14,7 +149,6 @@ export const placeOrder = asyncHandler(async (req, res) => {
         return res.status(400).json({ message: "Shipping address is required", success: false });
     }
 
-    // Validate stock and build order items inside a session for atomicity
     const session = await mongoose.startSession();
     session.startTransaction();
 
@@ -37,7 +171,6 @@ export const placeOrder = asyncHandler(async (req, res) => {
                 });
             }
 
-            // Deduct stock, increment sold count
             product.quantity  -= item.quantity;
             product.totalSold += item.quantity;
             await product.save({ session });
@@ -56,13 +189,20 @@ export const placeOrder = asyncHandler(async (req, res) => {
         }
 
         const [order] = await Order.create(
-            [{ user: req.user._id, items: orderItems, shippingAddress, totalAmount }],
+            [{
+                user:          req.user._id,
+                items:         orderItems,
+                shippingAddress,
+                totalAmount,
+                paymentStatus: "cod_pending",
+                paymentMethod: "cod",
+            }],
             { session }
         );
 
         await session.commitTransaction();
 
-        return res.status(201).json({ message: "Order placed successfully", success: true, order });
+        return res.status(201).json({ message: "Order placed successfully", success: true, orderId: order._id });
     } catch (error) {
         await session.abortTransaction();
         throw error;
