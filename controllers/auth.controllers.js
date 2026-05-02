@@ -24,29 +24,41 @@ const getOrderStats = async (userId) => {
     return { totalOrders: stats?.totalOrders || 0, totalSpent: stats?.totalSpent || 0 };
 };
 
-// 📝 Register — Naya user banana
+// 📝 Register — verifiedToken required (email must be pre-verified via OTP)
 export const registerUser = asyncHandler(async (req, res) => {
-    const { name, email, password, contactNumber } = req.body;
+    const { name, email, password, contactNumber, verifiedToken } = req.body;
 
     try {
-        // Validation
         if (!name?.trim() || !email?.trim() || !password?.trim() || !contactNumber?.trim()) {
             return res.status(400).json({ message: "All fields are required", success: false });
         }
 
-        // Duplicate check
+        if (!verifiedToken) {
+            return res.status(400).json({ message: "Email verification required", success: false });
+        }
+
+        let payload;
+        try {
+            payload = jwt.verify(verifiedToken, process.env.JWT_SECRET);
+        } catch {
+            return res.status(400).json({ message: "Email verification expired. Please verify again.", success: false });
+        }
+
+        if (!payload.verified || payload.email !== email.trim().toLowerCase()) {
+            return res.status(400).json({ message: "Email verification invalid. Please verify again.", success: false });
+        }
+
         const userExists = await Auth.findOne({ email });
         if (userExists) {
             return res.status(400).json({ message: "A user with this email already exists", success: false });
         }
 
-        // User create karo (password Model ke pre-save hook mein auto-hash ho jaayega)
         const user = await Auth.create({ name, email, password, contactNumber });
 
         return res.status(201).json({
             message: "User successfully registered",
             success: true,
-            user: { _id: user._id, name: user.name, email: user.email }, // password kabhi return mat karo
+            user: { _id: user._id, name: user.name, email: user.email },
         });
     }
     catch (error) {
