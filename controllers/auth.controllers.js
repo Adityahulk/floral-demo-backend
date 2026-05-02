@@ -44,16 +44,18 @@ export const registerUser = asyncHandler(async (req, res) => {
             return res.status(400).json({ message: "Email verification expired. Please verify again.", success: false });
         }
 
-        if (!payload.verified || payload.email !== email.trim().toLowerCase()) {
+        const normalizedEmail = email.trim().toLowerCase();
+
+        if (!payload.verified || payload.email !== normalizedEmail) {
             return res.status(400).json({ message: "Email verification invalid. Please verify again.", success: false });
         }
 
-        const userExists = await Auth.findOne({ email });
+        const userExists = await Auth.findOne({ email: normalizedEmail });
         if (userExists) {
             return res.status(400).json({ message: "A user with this email already exists", success: false });
         }
 
-        const user = await Auth.create({ name, email, password, contactNumber });
+        const user = await Auth.create({ name, email: normalizedEmail, password, contactNumber });
 
         return res.status(201).json({
             message: "User successfully registered",
