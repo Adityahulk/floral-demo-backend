@@ -339,3 +339,30 @@ export const sendSignupOtp = asyncHandler(async (req, res) => {
   await sendSignupOtpEmail(email.trim(), otp);
   res.status(200).json({ success: true, otpToken });
 });
+
+// ─── Signup — Step 2: verify OTP, return verifiedToken ───────────────────────
+export const verifySignupOtp = asyncHandler(async (req, res) => {
+  const { otp, otpToken } = req.body;
+
+  if (!otp || !otpToken)
+    return res.status(400).json({ success: false, message: "OTP and token are required" });
+
+  let payload;
+  try {
+    payload = jwt.verify(otpToken, process.env.JWT_SECRET);
+  } catch {
+    return res.status(400).json({ success: false, message: "OTP has expired. Please request a new one." });
+  }
+
+  const match = await bcrypt.compare(String(otp), payload.otpHash);
+  if (!match)
+    return res.status(400).json({ success: false, message: "Incorrect OTP. Please try again." });
+
+  const verifiedToken = jwt.sign(
+    { email: payload.email, verified: true },
+    process.env.JWT_SECRET,
+    { expiresIn: "15m" }
+  );
+
+  res.status(200).json({ success: true, verifiedToken });
+});
