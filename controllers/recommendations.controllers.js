@@ -4,7 +4,7 @@ import { asyncHandler } from "../middlewares/asyncHandler.js";
 
 export const getRecommendations = asyncHandler(async (req, res) => {
   const config = await RecommendationsConfig.findOne({ configType: "recommendations" })
-    .populate("products", "_id name price images rating");
+    .populate("products", "_id name price images rating category");
   if (!config || config.products.length === 0) {
     return res.status(200).json({ success: true, data: [] });
   }
@@ -27,6 +27,6 @@ export const updateRecommendations = asyncHandler(async (req, res) => {
     { configType: "recommendations" },
     { products },
     { upsert: true, new: true, runValidators: true }
-  ).populate("products", "_id name price images rating");
+  ).populate("products", "_id name price images rating category");
   res.status(200).json({ success: true, data: config.products });
 });
