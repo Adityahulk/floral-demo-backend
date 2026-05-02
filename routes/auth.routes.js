@@ -10,6 +10,8 @@ import {
     forgotPassword,
     verifyOtp,
     resetPassword,
+    sendSignupOtp,
+    verifySignupOtp,
 } from "../controllers/auth.controllers.js";
 import { protect, isAdmin } from "../middlewares/authHandler.js";
 import { upload } from "../middlewares/upload.middleware.js";
@@ -22,6 +24,8 @@ router.post("/login",          loginUser);
 router.post("/forgot-password", forgotPassword);
 router.post("/verify-otp",      verifyOtp);
 router.post("/reset-password",  resetPassword);
+router.post("/send-signup-otp",   sendSignupOtp);
+router.post("/verify-signup-otp", verifySignupOtp);
 
 // ─── User (protected) ─────────────────────────────────────────────────────────
 router.get("/me",             protect, getMe);

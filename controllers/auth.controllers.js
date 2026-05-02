@@ -5,7 +5,7 @@ import { asyncHandler } from "../middlewares/asyncHandler.js";
 import Auth from "../models/auth.model.js";
 import Order from "../models/order.model.js";
 import cloudinary from "../config/cloudinary.js";
-import { sendOtpEmail } from "../utils/mailer.js";
+import { sendOtpEmail, sendSignupOtpEmail } from "../utils/mailer.js";
 
 const uploadToCloudinary = (buffer) =>
     new Promise((resolve, reject) => {
@@ -24,29 +24,41 @@ const getOrderStats = async (userId) => {
     return { totalOrders: stats?.totalOrders || 0, totalSpent: stats?.totalSpent || 0 };
 };
 
-// 📝 Register — Naya user banana
+// 📝 Register — verifiedToken required (email must be pre-verified via OTP)
 export const registerUser = asyncHandler(async (req, res) => {
-    const { name, email, password, contactNumber } = req.body;
+    const { name, email, password, contactNumber, verifiedToken } = req.body;
 
     try {
-        // Validation
         if (!name?.trim() || !email?.trim() || !password?.trim() || !contactNumber?.trim()) {
             return res.status(400).json({ message: "All fields are required", success: false });
         }
 
-        // Duplicate check
+        if (!verifiedToken) {
+            return res.status(400).json({ message: "Email verification required", success: false });
+        }
+
+        let payload;
+        try {
+            payload = jwt.verify(verifiedToken, process.env.JWT_SECRET);
+        } catch {
+            return res.status(400).json({ message: "Email verification expired. Please verify again.", success: false });
+        }
+
+        if (!payload.verified || payload.email !== email.trim().toLowerCase()) {
+            return res.status(400).json({ message: "Email verification invalid. Please verify again.", success: false });
+        }
+
         const userExists = await Auth.findOne({ email });
         if (userExists) {
             return res.status(400).json({ message: "A user with this email already exists", success: false });
         }
 
-        // User create karo (password Model ke pre-save hook mein auto-hash ho jaayega)
         const user = await Auth.create({ name, email, password, contactNumber });
 
         return res.status(201).json({
             message: "User successfully registered",
             success: true,
-            user: { _id: user._id, name: user.name, email: user.email }, // password kabhi return mat karo
+            user: { _id: user._id, name: user.name, email: user.email },
         });
     }
     catch (error) {
@@ -315,4 +327,54 @@ export const resetPassword = asyncHandler(async (req, res) => {
   await user.save();
 
   res.status(200).json({ success: true, message: "Password reset successfully" });
+});
+
+// ─── Signup — Step 1: send OTP to verify email ───────────────────────────────
+export const sendSignupOtp = asyncHandler(async (req, res) => {
+  const { email } = req.body;
+
+  if (!email?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+    return res.status(400).json({ success: false, message: "Valid email is required" });
+
+  const existing = await Auth.findOne({ email: email.trim().toLowerCase() });
+  if (existing)
+    return res.status(400).json({ success: false, message: "A user with this email already exists" });
+
+  const otp      = String(crypto.randomInt(100000, 999999));
+  const otpHash  = await bcrypt.hash(otp, 10);
+  const otpToken = jwt.sign(
+    { email: email.trim().toLowerCase(), otpHash },
+    process.env.JWT_SECRET,
+    { expiresIn: "10m" }
+  );
+
+  await sendSignupOtpEmail(email.trim(), otp);
+  res.status(200).json({ success: true, otpToken });
+});
+
+// ─── Signup — Step 2: verify OTP, return verifiedToken ───────────────────────
+export const verifySignupOtp = asyncHandler(async (req, res) => {
+  const { otp, otpToken } = req.body;
+
+  if (!otp || !otpToken)
+    return res.status(400).json({ success: false, message: "OTP and token are required" });
+
+  let payload;
+  try {
+    payload = jwt.verify(otpToken, process.env.JWT_SECRET);
+  } catch {
+    return res.status(400).json({ success: false, message: "OTP has expired. Please request a new one." });
+  }
+
+  const match = await bcrypt.compare(String(otp), payload.otpHash);
+  if (!match)
+    return res.status(400).json({ success: false, message: "Incorrect OTP. Please try again." });
+
+  const verifiedToken = jwt.sign(
+    { email: payload.email, verified: true },
+    process.env.JWT_SECRET,
+    { expiresIn: "15m" }
+  );
+
+  res.status(200).json({ success: true, verifiedToken });
 });
