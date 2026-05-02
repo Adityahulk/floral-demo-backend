@@ -16,6 +16,9 @@ export const initiatePayment = asyncHandler(async (req, res) => {
     let totalAmount = 0;
 
     for (const item of items) {
+        if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+            return res.status(400).json({ message: "Item quantity must be a positive integer", success: false });
+        }
         const product = await Product.findById(item.product);
         if (!product || !product.active) {
             return res.status(404).json({ message: `Product not found: ${item.product}`, success: false });
@@ -61,7 +64,10 @@ export const confirmPayment = asyncHandler(async (req, res) => {
         .update(`${razorpayOrderId}|${razorpayPaymentId}`)
         .digest("hex");
 
-    if (expected !== razorpaySignature) {
+    const expectedBuf = Buffer.from(expected, "hex");
+    const signatureBuf = Buffer.from(razorpaySignature, "hex");
+
+    if (expectedBuf.length !== signatureBuf.length || !crypto.timingSafeEqual(expectedBuf, signatureBuf)) {
         return res.status(400).json({ message: "Invalid payment signature", success: false });
     }
 
@@ -80,6 +86,10 @@ export const confirmPayment = asyncHandler(async (req, res) => {
         const orderItems = [];
 
         for (const item of items) {
+            if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+                await session.abortTransaction();
+                return res.status(400).json({ message: "Item quantity must be a positive integer", success: false });
+            }
             const product = await Product.findById(item.product).session(session);
             if (!product || !product.active) {
                 await session.abortTransaction();
@@ -129,6 +139,9 @@ export const confirmPayment = asyncHandler(async (req, res) => {
         return res.status(201).json({ success: true, orderId: order._id });
     } catch (error) {
         await session.abortTransaction();
+        if (error.code === 11000 && error.keyPattern?.razorpayOrderId) {
+            return res.status(409).json({ message: "Order already placed for this payment", success: false });
+        }
         throw error;
     } finally {
         session.endSession();
