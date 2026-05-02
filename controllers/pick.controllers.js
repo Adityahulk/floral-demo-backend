@@ -4,7 +4,7 @@ import { asyncHandler } from "../middlewares/asyncHandler.js";
 
 export const getTodaysPick = asyncHandler(async (req, res) => {
   const config = await PickConfig.findOne({ configType: "todayspick" })
-    .populate("product", "_id name price images rating");
+    .populate("product", "_id name price images rating category");
   if (!config || !config.product) {
     return res.status(200).json({ success: true, data: null });
   }
@@ -20,6 +20,6 @@ export const updateTodaysPick = asyncHandler(async (req, res) => {
     { configType: "todayspick" },
     { product },
     { upsert: true, new: true, runValidators: true }
-  ).populate("product", "_id name price images rating");
+  ).populate("product", "_id name price images rating category");
   res.status(200).json({ success: true, data: config.product });
 });
