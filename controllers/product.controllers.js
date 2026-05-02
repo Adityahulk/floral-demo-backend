@@ -121,6 +121,15 @@ export const getProducts = asyncHandler(async (req, res) => {
         res.status(400).json({ success: false, message: error.message });
     }
 });
+export const getProductsAdmin = asyncHandler(async (req, res) => {
+  try {
+    const products = await Product.find().populate("category").sort({ createdAt: -1 });
+    res.status(200).json({ success: true, count: products.length, data: products });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+});
+
 export const getProductsByCategory = asyncHandler(async (req, res) => {
     try {
   const categoryId = req.params.categoryId;
