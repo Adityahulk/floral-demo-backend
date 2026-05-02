@@ -12,6 +12,7 @@ import bannerRoutes from './routes/banner.routes.js';
 import pickRoutes from './routes/pick.routes.js';
 import recommendationsRoutes from './routes/recommendations.routes.js';
 import contactRoutes from './routes/contact.routes.js';
+import announcementRoutes from './routes/announcement.routes.js';
 import connectDB from './config/db.js';
 import { errorHandler } from './middlewares/error.middleware.js';
 connectDB();
@@ -32,6 +33,7 @@ app.use("/api", bannerRoutes);
 app.use("/api", pickRoutes);
 app.use("/api", recommendationsRoutes);
 app.use("/api", contactRoutes);
+app.use("/api", announcementRoutes);
 app.use(errorHandler);
 
 app.listen(PORT, () => {
