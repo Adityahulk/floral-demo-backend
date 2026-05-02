@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import authRoutes from './routes/auth.routes.js';
@@ -10,11 +11,8 @@ import reviewRoutes from './routes/review.routes.js';
 import bannerRoutes from './routes/banner.routes.js';
 import pickRoutes from './routes/pick.routes.js';
 import recommendationsRoutes from './routes/recommendations.routes.js';
-import dotenv from 'dotenv';
 import connectDB from './config/db.js';
 import { errorHandler } from './middlewares/error.middleware.js';
-
-dotenv.config(); 
 connectDB();
 const PORT = process.env.PORT;
 const app = express();
