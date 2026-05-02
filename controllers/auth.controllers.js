@@ -1,7 +1,11 @@
+import crypto from "crypto";
+import jwt from "jsonwebtoken";
+import bcrypt from "bcrypt";
 import { asyncHandler } from "../middlewares/asyncHandler.js";
 import Auth from "../models/auth.model.js";
 import Order from "../models/order.model.js";
 import cloudinary from "../config/cloudinary.js";
+import { sendOtpEmail } from "../utils/mailer.js";
 
 const uploadToCloudinary = (buffer) =>
     new Promise((resolve, reject) => {
@@ -234,4 +238,81 @@ export const toggleUserActive = asyncHandler(async (req, res) => {
         message: `User ${user.active ? "activated" : "deactivated"} successfully`,
         user: { _id: user._id, name: user.name, email: user.email, active: user.active },
     });
+});
+
+// ─── Forgot Password — Step 1: send OTP ──────────────────────────────────────
+export const forgotPassword = asyncHandler(async (req, res) => {
+  const { email } = req.body;
+  if (!email?.trim())
+    return res.status(400).json({ success: false, message: "Email is required" });
+
+  const user = await Auth.findOne({ email: email.trim().toLowerCase() });
+  if (!user)
+    return res.status(404).json({ success: false, message: "No account found with this email" });
+
+  const otp     = String(crypto.randomInt(100000, 999999));
+  const otpHash = await bcrypt.hash(otp, 10);
+  const otpToken = jwt.sign(
+    { email: user.email, otpHash },
+    process.env.JWT_SECRET,
+    { expiresIn: "10m" }
+  );
+
+  await sendOtpEmail(user.email, otp);
+  res.status(200).json({ success: true, otpToken });
+});
+
+// ─── Forgot Password — Step 2: verify OTP ────────────────────────────────────
+export const verifyOtp = asyncHandler(async (req, res) => {
+  const { otp, otpToken } = req.body;
+  if (!otp || !otpToken)
+    return res.status(400).json({ success: false, message: "OTP and token are required" });
+
+  let payload;
+  try {
+    payload = jwt.verify(otpToken, process.env.JWT_SECRET);
+  } catch {
+    return res.status(400).json({ success: false, message: "OTP has expired. Please request a new one." });
+  }
+
+  const match = await bcrypt.compare(String(otp), payload.otpHash);
+  if (!match)
+    return res.status(400).json({ success: false, message: "Incorrect OTP. Please try again." });
+
+  const resetToken = jwt.sign(
+    { email: payload.email, verified: true },
+    process.env.JWT_SECRET,
+    { expiresIn: "5m" }
+  );
+
+  res.status(200).json({ success: true, resetToken });
+});
+
+// ─── Forgot Password — Step 3: reset password ────────────────────────────────
+export const resetPassword = asyncHandler(async (req, res) => {
+  const { password, resetToken } = req.body;
+  if (!password || !resetToken)
+    return res.status(400).json({ success: false, message: "Password and token are required" });
+
+  let payload;
+  try {
+    payload = jwt.verify(resetToken, process.env.JWT_SECRET);
+  } catch {
+    return res.status(400).json({ success: false, message: "Session expired. Please start over." });
+  }
+
+  if (!payload.verified)
+    return res.status(400).json({ success: false, message: "OTP verification required" });
+
+  if (password.length < 6)
+    return res.status(400).json({ success: false, message: "Password must be at least 6 characters" });
+
+  const user = await Auth.findOne({ email: payload.email });
+  if (!user)
+    return res.status(404).json({ success: false, message: "User not found" });
+
+  user.password = password;
+  await user.save();
+
+  res.status(200).json({ success: true, message: "Password reset successfully" });
 });
