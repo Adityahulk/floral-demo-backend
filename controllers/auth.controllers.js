@@ -5,7 +5,7 @@ import { asyncHandler } from "../middlewares/asyncHandler.js";
 import Auth from "../models/auth.model.js";
 import Order from "../models/order.model.js";
 import cloudinary from "../config/cloudinary.js";
-import { sendOtpEmail } from "../utils/mailer.js";
+import { sendOtpEmail, sendSignupOtpEmail } from "../utils/mailer.js";
 
 const uploadToCloudinary = (buffer) =>
     new Promise((resolve, reject) => {
@@ -315,4 +315,27 @@ export const resetPassword = asyncHandler(async (req, res) => {
   await user.save();
 
   res.status(200).json({ success: true, message: "Password reset successfully" });
+});
+
+// ─── Signup — Step 1: send OTP to verify email ───────────────────────────────
+export const sendSignupOtp = asyncHandler(async (req, res) => {
+  const { email } = req.body;
+
+  if (!email?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+    return res.status(400).json({ success: false, message: "Valid email is required" });
+
+  const existing = await Auth.findOne({ email: email.trim().toLowerCase() });
+  if (existing)
+    return res.status(400).json({ success: false, message: "A user with this email already exists" });
+
+  const otp      = String(crypto.randomInt(100000, 999999));
+  const otpHash  = await bcrypt.hash(otp, 10);
+  const otpToken = jwt.sign(
+    { email: email.trim().toLowerCase(), otpHash },
+    process.env.JWT_SECRET,
+    { expiresIn: "10m" }
+  );
+
+  await sendSignupOtpEmail(email.trim(), otp);
+  res.status(200).json({ success: true, otpToken });
 });
