@@ -14,6 +14,7 @@ import recommendationsRoutes from './routes/recommendations.routes.js';
 import contactRoutes from './routes/contact.routes.js';
 import announcementRoutes from './routes/announcement.routes.js';
 import searchRoutes from './routes/search.routes.js';
+import newsletterRoutes from './routes/newsletter.routes.js';
 import connectDB from './config/db.js';
 import { errorHandler } from './middlewares/error.middleware.js';
 connectDB();
@@ -36,6 +37,7 @@ app.use("/api", recommendationsRoutes);
 app.use("/api", contactRoutes);
 app.use("/api", announcementRoutes);
 app.use("/api", searchRoutes);
+app.use("/api", newsletterRoutes);
 app.use(errorHandler);
 
 app.listen(PORT, () => {
