@@ -12,10 +12,16 @@ export const protect = asyncHandler(async (req, res, next) => {
 
     const token = authHeader.split(" ")[1]; // "Bearer abc123" → "abc123"
 
-    // Token verify karo — galat ya expire hone par automatically error throw hoga
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    let decoded;
+    try {
+        decoded = jwt.verify(token, process.env.JWT_SECRET);
+    } catch (err) {
+        const message = err.name === "TokenExpiredError"
+            ? "Session expired. Please log in again."
+            : "Invalid token";
+        return res.status(401).json({ message, success: false });
+    }
 
-    // Database se user dhundo (password minus karke)
     const user = await Auth.findById(decoded._id).select("-password");
     if (!user) {
         return res.status(401).json({ message: "Unauthorized: User does not exist", success: false });
