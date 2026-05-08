@@ -5,26 +5,25 @@ import { asyncHandler } from "./asyncHandler.js";
 export const protect = asyncHandler(async (req, res, next) => {
     const authHeader = req.headers.authorization;
 
-    // Header check — "Bearer <token>" format mein hona chahiye
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return res.status(401).json({ message: "Unauthorized: Token not found", success: false });
+        return res.status(401).json({ message: "Unauthorized: Token not found", success: false, code: "NO_TOKEN" });
     }
 
-    const token = authHeader.split(" ")[1]; // "Bearer abc123" → "abc123"
+    const token = authHeader.split(" ")[1];
 
     let decoded;
     try {
         decoded = jwt.verify(token, process.env.JWT_SECRET);
     } catch (err) {
-        const message = err.name === "TokenExpiredError"
-            ? "Session expired. Please log in again."
-            : "Invalid token";
-        return res.status(401).json({ message, success: false });
+        if (err.name === "TokenExpiredError") {
+            return res.status(401).json({ message: "Session expired. Please log in again.", success: false, code: "TOKEN_EXPIRED" });
+        }
+        return res.status(401).json({ message: "Invalid token", success: false, code: "INVALID_TOKEN" });
     }
 
     const user = await Auth.findById(decoded._id).select("-password");
     if (!user) {
-        return res.status(401).json({ message: "Unauthorized: User does not exist", success: false });
+        return res.status(401).json({ message: "Unauthorized: User does not exist", success: false, code: "USER_NOT_FOUND" });
     }
 
     req.user = user;
